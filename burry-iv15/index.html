@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>贝瑞 IV15 估值器</title>
+<meta name="claude:search" content="一个互动股票估值计算器，按所有者收益和 IV15 方法估算每股合理价。输入净利、折旧、资本支出、股价等数据并拖动成长率和要求报酬率，即时看到合理价、隐含年化报酬、15 年现金流图和敏感度表。类似 DCF 现金流折现计算器，白底黑字、红色强调的财经报刊风格。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600&family=Noto+Serif+SC:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a money tool, financial-newspaper graphics desk
+   IDEA the valuation box of a weekly leader page: one stock, its owner earnings, a verdict
+   PICTURE price-vs-value scale drawn large, then a 15-year cash-flow chart by phase
+   COLOUR white, ink #121212, red #e3120b for price/overvalued, slate #2e6f8e for value, panels #e3ecf0; night #10191e
+   TYPE Source Serif 4 / Noto Serif SC 600 display + Inter
+   LAYOUT laptop: inputs column left, result+chart right; phone: title, result, chart, inputs */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eef0);--mute:light-dark(#5b6266,#9aa7ad);--rule:light-dark(#d4dadd,#2b3a42);--panel:light-dark(#e3ecf0,#18262d);--red:light-dark(#e3120b,#ff5a4f);--slate:light-dark(#2e6f8e,#6fb3d2);--field:light-dark(#ffffff,#0c1418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+.serif{font-family:"Source Serif 4","Noto Serif SC","Songti SC",Georgia,serif;font-weight:600}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,4vw)}
+header{border-bottom:1px solid var(--rule)}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:700;font-size:13px;padding:4px 10px;margin-top:18px}
+h1{font-size:clamp(30px,4.2vw,46px);line-height:1.05;letter-spacing:-.02em;margin:10px 0 6px;text-wrap:balance}
+.lede{color:var(--mute);margin:0 0 18px;max-width:70ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 0;border-bottom:1px solid var(--rule)}
+.chip{font:600 15px Inter,sans-serif;padding:0 14px;min-height:40px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.ghost{background:none;border:1px dashed var(--mute)}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:clamp(20px,3vw,44px);padding:24px 0 40px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}.res{order:-1}}
+fieldset{border:0;border-top:2px solid var(--ink);margin:0 0 22px;padding:10px 0 0}
+legend{font-weight:700;padding:0 8px 0 0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--rule)}
+.row label{font-size:14px}
+.row small{display:block;color:var(--mute);font-size:13px}
+input,select{font:16px Inter,sans-serif;width:100%;min-height:40px;padding:6px 8px;border:1px solid var(--mute);background:var(--field);color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+input[type=text],select{text-align:left}
+.sl{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:10px;align-items:center}
+input[type=range]{min-height:32px;padding:0;border:0;background:none;accent-color:var(--slate)}
+.sl output{font-weight:700;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.alt{background:var(--bg);color:var(--ink)}
+.btn.warn{background:var(--bg);color:var(--red);border-color:var(--red)}
+.res{display:flex;flex-direction:column;gap:22px}
+.verdict{background:var(--panel);padding:20px clamp(16px,2.4vw,28px)}
+.verdict h2{font-size:clamp(24px,3vw,34px);line-height:1.1;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px;margin-bottom:18px}
+@media(min-width:1180px){.figs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.fg b{display:block;font-size:clamp(26px,3.4vw,40px);line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fg span{font-size:14px;color:var(--mute)}
+.scale{position:relative;height:96px}
+.scale svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.chart h3,.sens h3{font-size:19px;margin:0 0 4px}
+.note{font-size:14px;color:var(--mute);margin:0 0 10px}
+.fig{position:relative;min-height:300px;border-bottom:1px solid var(--ink)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig svg text{stroke:var(--bg)}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin-top:8px;color:var(--mute)}
+.key i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td.hi{background:color-mix(in srgb,var(--slate) 22%,transparent);font-weight:700}
+td.lo{color:var(--red)}
+td.cur{outline:2px solid var(--ink);outline-offset:-2px}
+.math{font-size:14px;border-top:2px solid var(--ink);padding-top:10px}
+.math div{display:flex;justify-content:space-between;gap:12px;padding:3px 0;border-bottom:1px solid var(--rule)}
+.math div span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+details{border-top:1px solid var(--rule);padding:12px 0}
+summary{cursor:pointer;font-weight:600}
+footer{border-top:1px solid var(--rule);padding:18px 0 32px;font-size:14px;color:var(--mute)}
+.msg{font-size:14px;color:var(--slate);min-height:1.4em}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}.row{grid-template-columns:minmax(0,1fr) 120px}}
+@media(prefers-reduced-motion:no-preference){.mk{transition:transform .25s ease}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<span class="tab">估值工具</span>
+<h1 class="serif">贝瑞式所有者收益 + IV15 估值器</h1>
+<p class="lede">填入一只股票的财报数字，拖动成长率和要求报酬率，即时看到每股合理价、现价隐含的年化报酬和 15 年现金流。方法依鉅亨网 2026-12-08 报道对贝瑞（Michael Burry）专栏的描述重建，不是他的原始公式。</p>
+</div></header>
+
+<div class="wrap">
+<div class="bar" id="bar" role="toolbar" aria-label="股票列表"></div>
+<main>
+<form id="f" autocomplete="off">
+<fieldset><legend>股票</legend>
+<div class="row"><label for="name">名称</label><input id="name" type="text"></div>
+<div class="row"><label for="ccy">货币单位<small>财报金额以「百万」计</small></label><select id="ccy"><option>美元</option><option>新台币</option><option>港元</option><option>人民币</option><option>日元</option><option>欧元</option></select></div>
+<div class="row"><label for="price">股价<small>每股</small></label><input id="price" type="number" step="any"></div>
+<div class="row"><label for="shares">稀释后股数<small>百万股</small></label><input id="shares" type="number" step="any"></div>
+</fieldset>
+<fieldset><legend>基期（近四季合计，百万）</legend>
+<div class="row"><label for="ni">净利<small>归属母公司</small></label><input id="ni" type="number" step="any"></div>
+<div class="row"><label for="da">折旧摊销</label><input id="da" type="number" step="any"></div>
+<div class="row"><label for="gain">一次性收益（税前）<small>收益填正数，损失填负数</small></label><input id="gain" type="number" step="any"></div>
+<div class="row"><label for="sbc">股权激励</label><input id="sbc" type="number" step="any"></div>
+<div class="row"><label for="qcapex">最新一季资本支出<small>乘以 4 当作年化支出</small></label><input id="qcapex" type="number" step="any"></div>
+<div class="row"><label for="lastcapex">上一完整年度资本支出<small>回落期的目标水平</small></label><input id="lastcapex" type="number" step="any"></div>
+</fieldset>
+<fieldset><legend>这只股票的情境</legend>
+<div class="row"><div class="sl"><label for="gc">狂热期所有者收益年成长率</label><output id="gc_o"></output><input id="gc" type="range" min="-0.3" max="0.4" step="0.01"></div></div>
+<div class="row"><div class="sl"><label for="gt">回落期所有者收益年成长率</label><output id="gt_o"></output><input id="gt" type="range" min="-0.4" max="0.3" step="0.01"></div></div>
+</fieldset>
+<fieldset><legend>全局假设（所有股票共用）</legend>
+<div class="row"><div class="sl"><label for="r">要求年报酬率（折现率）</label><output id="r_o"></output><input id="r" type="range" min="0.05" max="0.2" step="0.005"></div></div>
+<div class="row"><div class="sl"><label for="crazy">狂热期年数</label><output id="crazy_o"></output><input id="crazy" type="range" min="0" max="6" step="1"></div></div>
+<div class="row"><div class="sl"><label for="taper">回落期年数</label><output id="taper_o"></output><input id="taper" type="range" min="1" max="6" step="1"></div></div>
+<div class="row"><div class="sl"><label for="g2">常态期年成长率</label><output id="g2_o"></output><input id="g2" type="range" min="-0.05" max="0.15" step="0.005"></div></div>
+<div class="row"><div class="sl"><label for="steady">常态期再投资率</label><output id="steady_o"></output><input id="steady" type="range" min="0" max="0.8" step="0.05"></div></div>
+<div class="row"><div class="sl"><label for="mf">维持性资本支出 ÷ 折旧</label><output id="mf_o"></output><input id="mf" type="range" min="0.5" max="1.5" step="0.05"></div></div>
+<div class="row"><div class="sl"><label for="gm">维持性资本支出年增率</label><output id="gm_o"></output><input id="gm" type="range" min="0" max="0.2" step="0.01"></div></div>
+<div class="row"><div class="sl"><label for="mult">第 15 年终值倍数</label><output id="mult_o"></output><input id="mult" type="range" min="5" max="30" step="1"></div></div>
+<div class="row"><div class="sl"><label for="tax">一次性收益税率</label><output id="tax_o"></output><input id="tax" type="range" min="0" max="0.35" step="0.01"></div></div>
+</fieldset>
+<div class="btns">
+<button class="btn" type="button" id="save">保存这只股票</button>
+<button class="btn alt" type="button" id="copy">复制数据</button>
+<button class="btn alt" type="button" id="resetG">全局假设恢复预设</button>
+<button class="btn warn" type="button" id="del">删除</button>
+</div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</form>
+
+<section class="res" aria-live="polite">
+<div class="verdict">
+<h2 class="serif" id="head"></h2>
+<div class="figs">
+<div class="fg"><b id="fv"></b><span id="fv_l"></span></div>
+<div class="fg"><b id="fp"></b><span>现价</span></div>
+<div class="fg"><b id="firr"></b><span>现价买进的隐含年化报酬</span></div>
+<div class="fg"><b id="fre"></b><span>狂热＋回落期 再投资 ÷ 所有者收益</span></div>
+</div>
+<div class="scale"><svg id="sc" role="img" aria-label="现价与合理价的比较"></svg></div>
+</div>
+
+<div class="chart">
+<h3>15 年股东可分配现金</h3>
+<p class="note" id="cnote"></p>
+<div class="fig"><svg id="cf" role="img" aria-label="15 年现金流图"></svg></div>
+<div class="key"><span><i style="background:var(--red)"></i>狂热期</span><span><i style="background:#c9832b"></i>回落期</span><span><i style="background:var(--slate)"></i>常态期</span><span><i style="border-top:2px solid var(--ink);height:0"></i>所有者收益</span></div>
+</div>
+
+<div class="sens">
+<h3>合理价敏感度</h3>
+<p class="note">每格为每股合理价。蓝底表示高于现价，红字表示低于现价；黑框是目前的设定。</p>
+<div class="scroll"><table id="st"></table></div>
+</div>
+
+<div class="math" id="math"></div>
+
+<details><summary>方法说明</summary>
+<p>所有者收益 ＝ 净利 ＋ 折旧摊销 － 维持性资本支出（折旧 × 系数）－ 一次性收益 ×（1 － 税率）－ 股权激励。</p>
+<p>资本支出：最新一季 × 4 维持「狂热期」年数，再于「回落期」线性降到上一完整年度水平；超出维持性资本支出的部分是成长性再投资。常态期改为所有者收益 × 再投资率。</p>
+<p>股东可分配现金 ＝ 所有者收益 － 成长性再投资，第 15 年加上终值（所有者收益 × 终值倍数）。以要求报酬率折现后除以股数，就是合理价；要求报酬率为 15% 时即贝瑞的 IV15。隐含年化报酬是用现价买进这组现金流的内部报酬率。</p>
+<p>结果对成长率与终值倍数非常敏感，请当作情境测试，不是目标价。</p>
+</details>
+</section>
+</main>
+</div>
+<footer><div class="wrap">预设的五只股票数据来自 SEC 申报（亚马逊、微软、Alphabet、Meta，近四季截至 2026-09-30）与公开资讯观测站（台积电，截至 2026-06-30）；股价为 2026-12-07 收盘。保存的股票只存在你这个浏览器里。仅供研究，不构成投资建议。</div></footer>
+
+<script>
+{
+const G0={r:.15,crazy:3,taper:3,g2:.06,steady:.3,mf:1,gm:.1,mult:15,tax:.21};
+const P0=[
+{id:"amzn",name:"亚马逊 AMZN",ccy:"美元",price:255.26,shares:10827,ni:134779,da:79353,gain:69012,sbc:19873,qcapex:77259,lastcapex:131819,gc:.1,gt:.1},
+{id:"msft",name:"微软 MSFT",ccy:"美元",price:458.57,shares:7453,ni:142631,da:38300,gain:14395,sbc:12556,qcapex:39367,lastcapex:115948,gc:.1,gt:.1},
+{id:"googl",name:"Alphabet GOOGL",ccy:"美元",price:287.75,shares:12230,ni:235694,da:27995,gain:130661,sbc:30409,qcapex:51355,lastcapex:91447,gc:.1,gt:.1},
+{id:"meta",name:"Meta META",ccy:"美元",price:650.6,shares:2574,ni:75249,da:24920,gain:-517,sbc:26943,qcapex:33942,lastcapex:69691,gc:.1,gt:.1},
+{id:"tsmc",name:"台积电 2330",ccy:"新台币",price:2140,shares:25930.3,ni:2237087,da:688888,gain:65885,sbc:683,qcapex:423382,lastcapex:1272411,gc:.2,gt:-.15}];
+const KEY="burry-iv15-v1",SF=["name","ccy","price","shares","ni","da","gain","sbc","qcapex","lastcapex","gc","gt"],GF=Object.keys(G0);
+const $=id=>document.getElementById(id);
+let st={stocks:P0.map(s=>({...s})),g:{...G0},cur:"tsmc"};
+try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s&&Array.isArray(s.stocks)&&s.stocks.length){st={stocks:s.stocks,g:{...G0,...s.g},cur:s.cur}}}catch(e){}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const cur=()=>st.stocks.find(s=>s.id===st.cur)||st.stocks[0];
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct=(v,d=1)=>isFinite(v)?(v*100).toFixed(d)+"%":"—";
+const num=(v,d=0)=>isFinite(v)?v.toLocaleString("zh-CN",{maximumFractionDigits:d,minimumFractionDigits:d}):"—";
+const px=v=>num(v,Math.abs(v)<1000?2:0);
+
+function model(s,g,ov={}){
+  const r=ov.r??g.r,gt=ov.gt??s.gt,N=15,C=g.crazy,T=g.taper;
+  const oe0=s.ni+s.da-s.da*g.mf-s.gain*(1-g.tax)-s.sbc,cap1=s.qcapex*4,m0=s.da*g.mf;
+  let oe=oe0,yrs=[],pv=0,cre=0,coe=0;
+  for(let t=1;t<=N;t++){
+    const ph=t<=C?0:t<=C+T?1:2,gr=ph===0?s.gc:ph===1?gt:g.g2;oe*=1+gr;
+    const m=m0*(1+g.gm)**t;
+    let capex,re;
+    if(ph===0){capex=cap1;re=Math.max(capex-m,0)}
+    else if(ph===1){capex=cap1-(cap1-s.lastcapex)*(t-C)/T;re=Math.max(capex-m,0)}
+    else{re=oe*g.steady;capex=m+re}
+    const fcf=oe-re,tv=t===N?oe*g.mult:0,cf=fcf+tv;
+    pv+=cf/(1+r)**t;if(ph<2){cre+=re;coe+=oe}
+    yrs.push({t,ph,oe,capex,m,re,fcf,tv,cf});
+  }
+  const val=pv/s.shares,mc=s.price*s.shares;
+  const npv=x=>yrs.reduce((a,y)=>a+y.cf/(1+x)**y.t,-mc);
+  let irr=NaN,lo=-.9,hi=1;
+  if(npv(lo)*npv(hi)<0){for(let i=0;i<200;i++){const m=(lo+hi)/2;if(npv(lo)*npv(m)<=0)hi=m;else lo=m}irr=(lo+hi)/2}
+  return{oe0,cap1,m0,yrs,pv,val,irr,ratio:coe?cre/coe:NaN,cre,coe};
+}
+
+function bar(){
+  $("bar").innerHTML=st.stocks.map(s=>`<button type="button" class="chip" data-id="${esc(s.id)}" aria-pressed="${s.id===st.cur}">${esc(s.name)}</button>`).join("")+`<button type="button" class="chip ghost" id="add">＋ 新股票</button><button type="button" class="chip ghost" id="restore">恢复预设股票</button>`;
+}
+function fill(){
+  const s=cur();
+  for(const k of SF)$(k).value=s[k];
+  for(const k of GF)$(k).value=st.g[k];
+}
+function read(){
+  const s=cur();
+  for(const k of SF){const v=$(k).value;s[k]=(k==="name"||k==="ccy")?v:(v===""?NaN:+v)}
+  for(const k of GF)st.g[k]=+$(k).value;
+}
+const fmtG={r:v=>pct(v),crazy:v=>v+" 年",taper:v=>v+" 年",g2:v=>pct(v),steady:v=>pct(v,0),mf:v=>pct(v,0),gm:v=>pct(v,0),mult:v=>v+" 倍",tax:v=>pct(v,0),gc:v=>pct(v,0),gt:v=>pct(v,0)};
+
+let last=null;
+function render(){
+  const s=cur(),g=st.g;
+  for(const k in fmtG)$(k+"_o").textContent=fmtG[k](+$(k).value);
+  const need=["price","shares","ni","da","gain","sbc","qcapex","lastcapex"].filter(k=>!isFinite(s[k]));
+  const u=s.ccy;
+  if(need.length||s.shares<=0){
+    $("head").textContent="填入数据后即可计算";["fv","fp","firr","fre"].forEach(i=>$(i).textContent="—");$("fv_l").textContent="合理价";
+    $("sc").innerHTML="";$("cf").innerHTML="";$("st").innerHTML="";$("math").innerHTML=`<p class="note">还缺：${need.length} 个字段。没有的项目可以填 0。</p>`;$("cnote").textContent="";last=null;return;
+  }
+  const m=model(s,g);last={s,g,m};
+  const ratio=s.price/m.val,isIV=Math.abs(g.r-.15)<1e-9;
+  $("fv").textContent=m.val>0?px(m.val):"为负";
+  $("fv_l").textContent=(isIV?"IV15":"合理价")+`（要求报酬 ${pct(g.r)}，${u}）`;
+  $("fp").textContent=px(s.price);
+  $("firr").textContent=pct(m.irr);
+  $("fre").textContent=pct(m.ratio,0);
+  $("head").textContent=m.val<=0?`${s.name}：在这组假设下，未来现金流折现后为负值`:
+    ratio>1?`${s.name}：现价是合理价的 ${ratio.toFixed(2)} 倍，隐含年化报酬 ${pct(m.irr)}，低于要求的 ${pct(g.r)}`:
+    `${s.name}：现价比合理价低 ${pct(1-ratio,0)}，隐含年化报酬 ${pct(m.irr)}，高于要求的 ${pct(g.r)}`;
+  scale(s,m);flows(m,u);sens(s,g,m);math(s,g,m,u);
+}
+
+const sv=$("sc");
+function scale(){
+  if(!last)return;const {s,m}=last;
+  const W=sv.clientWidth,H=sv.clientHeight,L=14,R=14;
+  const v15=model(s,st.g,{r:.15}).val;
+  const pts=[{v:s.price,c:"var(--red)",t:"现价 "+px(s.price),up:true},{v:m.val,c:"var(--slate)",t:"合理价 "+(m.val>0?px(m.val):"为负"),up:false}];
+  if(Math.abs(st.g.r-.15)>1e-9)pts.push({v:v15,c:"var(--mute)",t:"IV15 "+(v15>0?px(v15):"为负"),up:false,small:true});
+  const mx=Math.max(...pts.map(p=>p.v),1)*1.08,x=v=>L+Math.max(0,v)/mx*(W-L-R),y=H/2;
+  let h=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--rule)" stroke-width="10"/>`;
+  h+=`<line x1="${x(Math.min(m.val,s.price))}" x2="${x(Math.max(m.val,s.price))}" y1="${y}" y2="${y}" stroke="${s.price>m.val?"var(--red)":"var(--slate)"}" stroke-opacity=".35" stroke-width="10"/>`;
+  h+=`<text x="${L}" y="${y+30}" fill="var(--mute)">0</text>`;
+  let lastBelow=-1e9;
+  for(const p of pts){
+    const X=x(p.v),anchor=X>W*.7?"end":X<W*.3?"start":"middle";
+    h+=`<g class="mk"><circle cx="${X}" cy="${y}" r="${p.small?6:10}" fill="${p.c}"/></g>`;
+    let ty=p.up?y-20:y+34;if(!p.up){if(Math.abs(X-lastBelow)<120)ty+=18;lastBelow=X}
+    h+=`<text x="${X}" y="${ty}" text-anchor="${anchor}" font-weight="${p.small?400:700}">${esc(p.t)}</text>`;
+  }
+  sv.innerHTML=h;
+}
+const cv=$("cf");
+function flows(){
+  if(!last)return;const {m,s}=last,u=s.ccy;
+  const W=cv.clientWidth,H=cv.clientHeight,ml=W<520?52:70,mr=10,mt=16,mb=28,ys=m.yrs;
+  const vals=ys.flatMap(y=>[y.fcf,y.oe]),hi=Math.max(...vals,0),lo=Math.min(...vals,0),span=hi-lo||1;
+  const Y=v=>mt+(hi-v)/span*(H-mt-mb),bw=(W-ml-mr)/15,X=t=>ml+(t-1)*bw;
+  const raw=span/5,mg=10**Math.floor(Math.log10(raw)),q=raw/mg,step=mg*(q>5?10:q>2?5:q>1?2:1),tk=[];for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)tk.push(v);
+  const ticks=tk.length>6?tk.filter((_,i)=>i%2===0):tk,col=["var(--red)","#c9832b","var(--slate)"];
+  const short=v=>{const a=Math.abs(v);return a>=1e6?(v/1e6).toFixed(1)+"兆":a>=100?Math.round(v/100).toLocaleString("zh-CN")+"亿":v.toFixed(0)};
+  let h=ticks.map(v=>`<line x1="${ml}" x2="${W-mr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${ml-6}" y="${Y(v)+4}" text-anchor="end" fill="var(--mute)">${short(v)}</text>`).join("");
+  h+=ys.map(y=>`<rect x="${X(y.t)+bw*.14}" width="${bw*.72}" y="${Math.min(Y(y.fcf),Y(0))}" height="${Math.max(1,Math.abs(Y(y.fcf)-Y(0)))}" fill="${col[y.ph]}"/>`).join("");
+  h+=`<line x1="${ml}" x2="${W-mr}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ink)"/>`;
+  h+=`<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${ys.map(y=>`${X(y.t)+bw/2},${Y(y.oe)}`).join(" ")}"/>`;
+  h+=ys.filter(y=>W>=520||y.t%2===1).map(y=>`<text x="${X(y.t)+bw/2}" y="${H-8}" text-anchor="middle" fill="var(--mute)">${y.t}</text>`).join("");
+  cv.innerHTML=h;
+  const tvpv=m.yrs[14].tv/(1+st.g.r)**15;
+  $("cnote").textContent=`单位：${u}；横轴为年份。第 15 年另有终值 ${short(m.yrs[14].tv)}，折现后占合理价的 ${pct(tvpv/m.pv,0)}。`;
+}
+function sens(s,g,m){
+  const rs=[.08,.1,.12,.15],gts=[...new Set([.1,0,-.1,-.15,-.25,s.gt].map(v=>Math.round(v*100)/100))].sort((a,b)=>b-a);
+  let h=`<thead><tr><th>回落期成长率</th>${rs.map(r=>`<th>要求报酬 ${pct(r,0)}</th>`).join("")}</tr></thead><tbody>`;
+  h+=gts.map(gt=>`<tr><th>${pct(gt,0)}</th>${rs.map(r=>{const v=model(s,g,{r,gt}).val,c=Math.abs(r-g.r)<1e-9&&Math.abs(gt-s.gt)<1e-9;return`<td class="${v>=s.price?"hi":"lo"}${c?" cur":""}">${v>0?px(v):"为负"}</td>`}).join("")}</tr>`).join("");
+  $("st").innerHTML=h+"</tbody>";
+}
+function math(s,g,m,u){
+  const rows=[["净利",s.ni],["＋ 折旧摊销",s.da],["－ 维持性资本支出",-s.da*g.mf],["－ 一次性收益（税后）",-s.gain*(1-g.tax)],["－ 股权激励",-s.sbc],["＝ 基期所有者收益",m.oe0],["目前年化资本支出（最新一季 × 4）",m.cap1],["15 年现金流现值合计",m.pv],["÷ 股数（百万股）",s.shares],["＝ 每股合理价",m.val]];
+  $("math").innerHTML=`<p class="note" style="margin-top:0">计算过程（百万${esc(u)}）</p>`+rows.map(([a,b],i)=>`<div><span${i===5||i===9?' style="font-weight:700"':""}>${a}</span><span>${i===9?px(b):num(b)}</span></div>`).join("");
+}
+
+function select(id){read();st.cur=id;persist();bar();fill();render()}
+$("bar").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.id==="add"){read();const id="s"+Date.now();st.stocks.push({id,name:"新股票",ccy:"美元",price:NaN,shares:NaN,ni:NaN,da:NaN,gain:0,sbc:0,qcapex:NaN,lastcapex:NaN,gc:.1,gt:.1});st.cur=id;persist();bar();fill();render();$("name").focus();$("name").select();return}
+  if(b.id==="restore"){read();for(const p of P0){const i=st.stocks.findIndex(s=>s.id===p.id);if(i>=0)st.stocks[i]={...p};else st.stocks.push({...p})}persist();bar();fill();render();say("五只预设股票已恢复为原始数据；你新增的股票保留不变。");return}
+  if(b.dataset.id)select(b.dataset.id);
+});
+const say=t=>{$("msg").textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>$("msg").textContent="",4000)};
+$("f").addEventListener("input",()=>{read();persist();render();const b=document.querySelector(`.chip[data-id="${CSS.escape(st.cur)}"]`);if(b)b.textContent=cur().name||"未命名"});
+$("f").addEventListener("submit",e=>e.preventDefault());
+$("save").addEventListener("click",()=>{read();persist();say("已保存在这个浏览器。")});
+$("resetG").addEventListener("click",()=>{st.g={...G0};fill();persist();render();say("全局假设已恢复预设。")});
+$("del").addEventListener("click",()=>{
+  if(st.stocks.length<2){say("至少保留一只股票。");return}
+  const b=$("del");if(!b.dataset.arm){b.dataset.arm=1;b.textContent="再按一次确认删除";setTimeout(()=>{delete b.dataset.arm;b.textContent="删除"},3000);return}
+  delete b.dataset.arm;b.textContent="删除";const n=cur().name;st.stocks=st.stocks.filter(s=>s.id!==st.cur);st.cur=st.stocks[0].id;persist();bar();fill();render();say(`已删除 ${n}。`)});
+$("copy").addEventListener("click",async()=>{
+  read();const s=cur(),m=model(s,st.g);
+  const t=`${s.name}\n${SF.map(k=>k+": "+s[k]).join("\n")}\n全局: ${JSON.stringify(st.g)}\n合理价: ${px(m.val)} ${s.ccy}\n隐含年化报酬: ${pct(m.irr)}`;
+  try{await navigator.clipboard.writeText(t);say("已复制到剪贴板。")}catch(e){say("浏览器不允许复制。")}});
+const ro1=new ResizeObserver(()=>scale()),ro2=new ResizeObserver(()=>flows());ro1.observe(sv);ro2.observe(cv);
+if(!st.stocks.some(s=>s.id===st.cur))st.cur=st.stocks[0].id;
+bar();fill();render();
+}
+</script>
+</body>
+</html>
