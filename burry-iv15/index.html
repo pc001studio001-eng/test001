@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>贝瑞 IV15 估值器</title>
-<meta name="claude:search" content="一个互动股票估值计算器，按所有者收益和 IV15 方法估算每股合理价。输入净利、折旧、资本支出、股价等数据并拖动成长率和要求报酬率，即时看到合理价、隐含年化报酬、15 年现金流图和敏感度表。类似 DCF 现金流折现计算器，白底黑字、红色强调的财经报刊风格。">
+<meta name="claude:search" content="一个互动股票估值计算器，按所有者收益和 IV15 方法估算每股合理价。输入净利、折旧、资本支出、股价等数据并拖动成长率和要求报酬率，即时看到合理价、隐含年化报酬、现价隐含的成长率、15 年现金流图和敏感度表。类似 DCF 现金流折现计算器，白底黑字、红色强调的财经报刊风格。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600&family=Noto+Serif+SC:wght@600&display=swap" rel="stylesheet">
 <style>
@@ -70,6 +70,18 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 td.hi{background:color-mix(in srgb,var(--slate) 22%,transparent);font-weight:700}
 td.lo{color:var(--red)}
 td.cur{outline:2px solid var(--ink);outline-offset:-2px}
+.rev{border-top:2px solid var(--ink);padding-top:10px}
+.rev h3{font-size:19px;margin:0 0 4px}
+.rv{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:6px 14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.rv b{font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.rv .now{font-size:14px;color:var(--mute);white-space:nowrap;text-align:right}
+.rv button{font:600 14px Inter,sans-serif;min-height:40px;padding:0 12px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.rv button:disabled{opacity:.35;cursor:default}
+@media(max-width:600px){.rv{grid-template-columns:minmax(0,1fr) auto auto}.rv .now{grid-column:1/-1;text-align:left}}
+.limits{border-top:2px solid var(--ink);padding-top:10px}
+.limits h3{font-size:19px;margin:0 0 4px}
+.limits p,.limits li{font-size:15px}
+.limits ul{margin:6px 0 0;padding-left:1.2em}
 .math{font-size:14px;border-top:2px solid var(--ink);padding-top:10px}
 .math div{display:flex;justify-content:space-between;gap:12px;padding:3px 0;border-bottom:1px solid var(--rule)}
 .math div span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -107,14 +119,14 @@ footer{border-top:1px solid var(--rule);padding:18px 0 32px;font-size:14px;color
 <div class="row"><label for="lastcapex">上一完整年度资本支出<small>回落期的目标水平</small></label><input id="lastcapex" type="number" step="any"></div>
 </fieldset>
 <fieldset><legend>这只股票的情境</legend>
-<div class="row"><div class="sl"><label for="gc">狂热期所有者收益年成长率</label><output id="gc_o"></output><input id="gc" type="range" min="-0.3" max="0.4" step="0.01"></div></div>
-<div class="row"><div class="sl"><label for="gt">回落期所有者收益年成长率</label><output id="gt_o"></output><input id="gt" type="range" min="-0.4" max="0.3" step="0.01"></div></div>
+<div class="row"><div class="sl"><label for="gc">狂热期所有者收益年成长率</label><output id="gc_o"></output><input id="gc" type="range" min="-0.5" max="0.8" step="0.01"></div></div>
+<div class="row"><div class="sl"><label for="gt">回落期所有者收益年成长率</label><output id="gt_o"></output><input id="gt" type="range" min="-0.6" max="0.6" step="0.01"></div></div>
 </fieldset>
 <fieldset><legend>全局假设（所有股票共用）</legend>
 <div class="row"><div class="sl"><label for="r">要求年报酬率（折现率）</label><output id="r_o"></output><input id="r" type="range" min="0.05" max="0.2" step="0.005"></div></div>
 <div class="row"><div class="sl"><label for="crazy">狂热期年数</label><output id="crazy_o"></output><input id="crazy" type="range" min="0" max="6" step="1"></div></div>
 <div class="row"><div class="sl"><label for="taper">回落期年数</label><output id="taper_o"></output><input id="taper" type="range" min="1" max="6" step="1"></div></div>
-<div class="row"><div class="sl"><label for="g2">常态期年成长率</label><output id="g2_o"></output><input id="g2" type="range" min="-0.05" max="0.15" step="0.005"></div></div>
+<div class="row"><div class="sl"><label for="g2">常态期年成长率</label><output id="g2_o"></output><input id="g2" type="range" min="-0.1" max="0.25" step="0.005"></div></div>
 <div class="row"><div class="sl"><label for="steady">常态期再投资率</label><output id="steady_o"></output><input id="steady" type="range" min="0" max="0.8" step="0.05"></div></div>
 <div class="row"><div class="sl"><label for="mf">维持性资本支出 ÷ 折旧</label><output id="mf_o"></output><input id="mf" type="range" min="0.5" max="1.5" step="0.05"></div></div>
 <div class="row"><div class="sl"><label for="gm">维持性资本支出年增率</label><output id="gm_o"></output><input id="gm" type="range" min="0" max="0.2" step="0.01"></div></div>
@@ -142,6 +154,12 @@ footer{border-top:1px solid var(--rule);padding:18px 0 32px;font-size:14px;color
 <div class="scale"><svg id="sc" role="img" aria-label="现价与合理价的比较"></svg></div>
 </div>
 
+<div class="rev">
+<h3>反推：现价隐含了多少成长</h3>
+<p class="note" id="rnote"></p>
+<div id="rlist"></div>
+</div>
+
 <div class="chart">
 <h3>15 年股东可分配现金</h3>
 <p class="note" id="cnote"></p>
@@ -157,11 +175,22 @@ footer{border-top:1px solid var(--rule);padding:18px 0 32px;font-size:14px;color
 
 <div class="math" id="math"></div>
 
+<div class="limits">
+<h3>关于这套设定成不成熟</h3>
+<p>这套方法的计算逻辑没有问题，但它是情境工具，不是精确估值：</p>
+<ul>
+<li><b>对假设非常敏感</b>：台积电改一个回落期成长率，合理价就在 900 到 2,300 元之间摆动（要求报酬率 10% 时）。</li>
+<li><b>终值占比高</b>：微软的合理价有一半来自第 15 年的终值，现金流图下方的说明文字会显示这个比例。</li>
+<li><b>定位</b>：适合回答「现价隐含了多乐观的假设」，不适合当成买卖价位。</li>
+</ul>
+</div>
+
 <details><summary>方法说明</summary>
 <p>所有者收益 ＝ 净利 ＋ 折旧摊销 － 维持性资本支出（折旧 × 系数）－ 一次性收益 ×（1 － 税率）－ 股权激励。</p>
 <p>资本支出：最新一季 × 4 维持「狂热期」年数，再于「回落期」线性降到上一完整年度水平；超出维持性资本支出的部分是成长性再投资。常态期改为所有者收益 × 再投资率。</p>
 <p>股东可分配现金 ＝ 所有者收益 － 成长性再投资，第 15 年加上终值（所有者收益 × 终值倍数）。以要求报酬率折现后除以股数，就是合理价；要求报酬率为 15% 时即贝瑞的 IV15。隐含年化报酬是用现价买进这组现金流的内部报酬率。</p>
 <p>结果对成长率与终值倍数非常敏感，请当作情境测试，不是目标价。</p>
+<p>反推：固定要求报酬率，用二分法找出让每股合理价等于现价的成长率；一次只解一项，其余假设维持目前设定。做法参考优分析「折现估值反推」的概念，但起点是所有者收益而不是 EPS。</p>
 </details>
 </section>
 </main>
@@ -189,11 +218,11 @@ const num=(v,d=0)=>isFinite(v)?v.toLocaleString("zh-CN",{maximumFractionDigits:d
 const px=v=>num(v,Math.abs(v)<1000?2:0);
 
 function model(s,g,ov={}){
-  const r=ov.r??g.r,gt=ov.gt??s.gt,N=15,C=g.crazy,T=g.taper;
+  const r=ov.r??g.r,gt=ov.gt??s.gt,gc=ov.gc??s.gc,g2=ov.g2??g.g2,N=15,C=g.crazy,T=g.taper;
   const oe0=s.ni+s.da-s.da*g.mf-s.gain*(1-g.tax)-s.sbc,cap1=s.qcapex*4,m0=s.da*g.mf;
   let oe=oe0,yrs=[],pv=0,cre=0,coe=0;
   for(let t=1;t<=N;t++){
-    const ph=t<=C?0:t<=C+T?1:2,gr=ph===0?s.gc:ph===1?gt:g.g2;oe*=1+gr;
+    const ph=t<=C?0:t<=C+T?1:2,gr=ph===0?gc:ph===1?gt:g2;oe*=1+gr;
     const m=m0*(1+g.gm)**t;
     let capex,re;
     if(ph===0){capex=cap1;re=Math.max(capex-m,0)}
@@ -233,7 +262,7 @@ function render(){
   const u=s.ccy;
   if(need.length||s.shares<=0){
     $("head").textContent="填入数据后即可计算";["fv","fp","firr","fre"].forEach(i=>$(i).textContent="—");$("fv_l").textContent="合理价";
-    $("sc").innerHTML="";$("cf").innerHTML="";$("st").innerHTML="";$("math").innerHTML=`<p class="note">还缺：${need.length} 个字段。没有的项目可以填 0。</p>`;$("cnote").textContent="";last=null;return;
+    $("sc").innerHTML="";$("cf").innerHTML="";$("st").innerHTML="";$("rlist").innerHTML="";$("rnote").textContent="";$("math").innerHTML=`<p class="note">还缺：${need.length} 个字段。没有的项目可以填 0。</p>`;$("cnote").textContent="";last=null;return;
   }
   const m=model(s,g);last={s,g,m};
   const ratio=s.price/m.val,isIV=Math.abs(g.r-.15)<1e-9;
@@ -245,7 +274,7 @@ function render(){
   $("head").textContent=m.val<=0?`${s.name}：在这组假设下，未来现金流折现后为负值`:
     ratio>1?`${s.name}：现价是合理价的 ${ratio.toFixed(2)} 倍，隐含年化报酬 ${pct(m.irr)}，低于要求的 ${pct(g.r)}`:
     `${s.name}：现价比合理价低 ${pct(1-ratio,0)}，隐含年化报酬 ${pct(m.irr)}，高于要求的 ${pct(g.r)}`;
-  scale(s,m);flows(m,u);sens(s,g,m);math(s,g,m,u);
+  scale(s,m);flows(m,u);rev(s,g);sens(s,g,m);math(s,g,m,u);
 }
 
 const sv=$("sc");
@@ -286,6 +315,32 @@ function flows(){
   const tvpv=m.yrs[14].tv/(1+st.g.r)**15;
   $("cnote").textContent=`单位：${u}；横轴为年份。第 15 年另有终值 ${short(m.yrs[14].tv)}，折现后占合理价的 ${pct(tvpv/m.pv,0)}。`;
 }
+const REV=[
+ {k:"gc",t:"狂热期成长率",d:"回落期、常态期不变",ov:x=>({gc:x}),now:(s,g)=>s.gc},
+ {k:"gt",t:"回落期成长率",d:"狂热期、常态期不变",ov:x=>({gt:x}),now:(s,g)=>s.gt},
+ {k:"both",t:"狂热＋回落期统一成长率",d:"前几年用同一成长率，常态期不变",ov:x=>({gc:x,gt:x}),now:(s,g)=>s.gc===s.gt?s.gc:NaN},
+ {k:"g2",t:"常态期成长率",d:"前几年不变；此项为全局假设",ov:x=>({g2:x}),now:(s,g)=>g.g2}];
+let revRes={};
+function solve(s,g,f){
+  const fn=x=>model(s,g,f(x)).val-s.price;let lo=-.6,hi=1;
+  let a=fn(lo),b=fn(hi);if(!(a<=0&&b>=0))return a>0?-Infinity:Infinity;
+  for(let i=0;i<80;i++){const m=(lo+hi)/2;if(fn(m)>=0)hi=m;else lo=m}return(lo+hi)/2;
+}
+function rev(s,g){
+  $("rnote").textContent=`在要求报酬率 ${pct(g.r)} 下，要让合理价刚好等于现价 ${px(s.price)}，以下成长率必须达到多少（一次只解一项，其余维持目前设定）。`;
+  revRes={};
+  $("rlist").innerHTML=REV.map(o=>{
+    const x=solve(s,g,o.ov),n=o.now(s,g);revRes[o.k]=x;
+    const inR=isFinite(x)&&[...(o.k==="both"?["gc","gt"]:[o.k])].every(id=>x>=+$(id).min&&x<=+$(id).max),ok=isFinite(x),txt=ok?pct(x):x===-Infinity?"低于 −60%":"高于 100%";
+    const cmp=!ok||!isFinite(n)?(isFinite(n)?`目前 ${pct(n,0)}`:"目前两期不同"):`目前 ${pct(n,0)}，${Math.abs(x-n)<.005?"与目前设定相符":x>n?"需更乐观":"已足够"}`;
+    return`<div class="rv"><span>${o.t}<small style="display:block;color:var(--mute);font-size:13px">${o.d}</small></span><b>${txt}</b><span class="now">${cmp}</span><button type="button" data-rev="${o.k}"${inR?"":" disabled"} title="${inR?"":"超出滑杆范围"}">套用</button></div>`;
+  }).join("");
+}
+$("rlist").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-rev]");if(!b)return;const k=b.dataset.rev,x=k==="g2"?Math.round(revRes[k]*200)/200:Math.round(revRes[k]*100)/100;if(!isFinite(x))return;
+  const s=cur();if(k==="gc")s.gc=x;else if(k==="gt")s.gt=x;else if(k==="both"){s.gc=x;s.gt=x}else st.g.g2=x;
+  fill();persist();render();say("已套用反推的成长率（取最接近的滑杆刻度），合理价会接近现价。");
+});
 function sens(s,g,m){
   const rs=[.08,.1,.12,.15],gts=[...new Set([.1,0,-.1,-.15,-.25,s.gt].map(v=>Math.round(v*100)/100))].sort((a,b)=>b-a);
   let h=`<thead><tr><th>回落期成长率</th>${rs.map(r=>`<th>要求报酬 ${pct(r,0)}</th>`).join("")}</tr></thead><tbody>`;
